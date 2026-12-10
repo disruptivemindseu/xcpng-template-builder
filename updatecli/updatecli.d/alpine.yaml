@@ -24,6 +24,10 @@ scms:
       token: "{{ requiredEnv .github.token }}"
       username: "{{ .github.username }}"
       branch: "{{ .github.branch }}"
+      # Commit through the GitHub API instead of `git push`. Commits made that way are signed by
+      # GitHub and show as verified, which the branch protection rule "Commits must have verified
+      # signatures" requires; a plain `git push` from the runner is unsigned and blocks the merge.
+      commitusingapi: true
 
 sources:
   alpineVersion:
