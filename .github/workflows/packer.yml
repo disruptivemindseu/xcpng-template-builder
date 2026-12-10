@@ -26,38 +26,55 @@ jobs:
       - name: Get packer directories
         id: get_dirs
         run: |
+          # Emit one "<dir>|<var-file>" line per build. A template directory with a vars/ folder is
+          # built once per *.pkrvars.hcl (the variant is mandatory there); one without is built once.
+          # The var file path is relative to the template directory.
+          emit_all() {
+            local dir="$1" found=0 v
+            for v in "$dir"/vars/*.pkrvars.hcl; do
+              [ -e "$v" ] || continue
+              found=1
+              echo "$dir|vars/$(basename "$v")"
+            done
+            if [ "$found" = 0 ]; then echo "$dir|"; fi
+          }
+          TEMPLATES=$(find packer/distros -name "*.pkr.hcl" -exec dirname {} \; | sort -u)
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_all }}" = "true" ]; then
             echo "Building all templates"
-            DIRS=$(find packer/distros -name "*.pkr.hcl" -exec dirname {} \; | sort | uniq | jq -R -s -c 'split("\n")[:-1]')
+            LINES=$(for tmpl in $TEMPLATES; do emit_all "$tmpl"; done)
           else
             echo "Building only changed templates"
             CHANGED=$(git diff --name-only HEAD~1 | grep -E "^packer/distros" || true)
-            if [ -z "$CHANGED" ]; then
-              echo "No changes detected in packer/distros"
-              DIRS="[]"
-            else
-              # Find all template directories (containing .pkr.hcl)
-              TEMPLATES=$(find packer/distros -name "*.pkr.hcl" -exec dirname {} \; | sort)
-              # For each changed file, find which template directory it belongs to
-              MATCHED_DIRS=$(echo "$CHANGED" | while read file; do
-                for tmpl in $TEMPLATES; do
-                  if [[ "$file" == "$tmpl"* ]]; then
-                    echo "$tmpl"
-                    break
+            LINES=$(echo "$CHANGED" | while read -r file; do
+              [ -n "$file" ] || continue
+              for tmpl in $TEMPLATES; do
+                if [[ "$file" == "$tmpl/"* ]]; then
+                  # Touching a single var file rebuilds only that variant; anything else in the
+                  # template directory (shared .pkr.hcl, preseed, kickstart) rebuilds every variant.
+                  if [[ "$file" == "$tmpl/vars/"*.pkrvars.hcl ]]; then
+                    echo "$tmpl|vars/$(basename "$file")"
+                  else
+                    emit_all "$tmpl"
                   fi
-                done
-              done | sort | uniq)
-              DIRS=$(echo "$MATCHED_DIRS" | jq -R -s -c 'split("\n")[:-1]')
-            fi
+                  break
+                fi
+              done
+            done | sort -u)
           fi
-          echo "matrix=$DIRS" >> $GITHUB_OUTPUT
+          # Drop var files that were deleted by the change.
+          LINES=$(echo "$LINES" | while IFS='|' read -r dir var; do
+            [ -n "$dir" ] || continue
+            if [ -z "$var" ] || [ -e "$dir/$var" ]; then echo "$dir|$var"; fi
+          done)
+          MATRIX=$(echo "$LINES" | jq -R -s -c 'split("\n") | map(select(length > 0) | split("|") | {dir: .[0], var: .[1]})')
+          echo "matrix=$MATRIX" >> $GITHUB_OUTPUT
   packer:
     needs: list-templates
     if: needs.list-templates.outputs.matrix != '[]'
     runs-on: [ self-hosted, Linux, X64, packer ]
     strategy:
       matrix:
-        dir: ${{ fromJson(needs.list-templates.outputs.matrix) }}
+        include: ${{ fromJson(needs.list-templates.outputs.matrix) }}
       max-parallel: 2
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +82,8 @@ jobs:
         run: |
           source $HOME/.env
           cd ${{ matrix.dir }}
+          VAR_ARGS=""
+          if [ -n "${{ matrix.var }}" ]; then VAR_ARGS="-var-file=${{ matrix.var }}"; fi
           packer init .
-          packer validate .
-          packer build .
+          packer validate $VAR_ARGS .
+          packer build $VAR_ARGS .

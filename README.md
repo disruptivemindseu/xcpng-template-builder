@@ -10,6 +10,7 @@ Packer templates for building VM templates on XCP-ng/Xenserver.
 - **Debian 12**: UEFI, UEFI/LVM
 - **Debian 13**: UEFI, UEFI/LVM
 - **RHEL 10**: UEFI, UEFI/LVM
+- **RHEL 9**: UEFI airgapped
 - **Rocky 10**: UEFI, UEFI/LVM
 
 ## Work in progress
@@ -47,16 +48,42 @@ source .env
 
 ### 2. Build Template
 
+Debian and the RHEL family (RHEL, AlmaLinux, CentOS, Rocky) use one Packer file per family and one var file per variant. The variant is always chosen with `-var-file`; there is no default and the build fails without one.
+
+#### Debian 12 / 13
+
 ```bash
-cd packer/distros/debian/13/uefi
-packer build debian13-uefi.pkr.hcl
+cd packer/distros/debian
+packer build -var-file=vars/debian13-uefi.pkrvars.hcl .      # also debian12-*, and *-lvm
 ```
+
+#### RHEL family
+
+```bash
+cd packer/distros/rhel
+packer build -var-file=vars/rhel10-uefi.pkrvars.hcl .
+packer build -var-file=vars/alma10-uefi-lvm.pkrvars.hcl .    # also centos10-*, rocky10-*
+packer build -var-file=vars/rhel9-uefi-airgapped.pkrvars.hcl .
+```
+
+The airgapped variant sets `airgapped = true`: the kickstart is attached as a CD (`inst.ks=cdrom:`) instead of being served over HTTP, and it installs from the DVD with a static IP.
+
+#### Other distros
+
+```bash
+cd packer/distros/alpine/23
+packer build alpine.pkr.hcl
+```
+
+#### Adding a variant
+
+Copy an existing file in `vars/` and change the template name, label, ISO and kickstart/preseed file. CI builds every `vars/*.pkrvars.hcl` automatically.
 
 ## Customization
 
-- **Preseed (Debian)**: Edit `http/preseed.cfg`
-- **Kickstart (RHEL)**: Edit `http/ks.cfg`
-- **Template Config**: Edit `.pkr.hcl` files for VM resources, boot settings, etc.
+- **Preseed (Debian)**: Edit `packer/distros/debian/http/preseed-*.cfg`
+- **Kickstart (RHEL family)**: Edit `packer/distros/rhel/http/ks-*.cfg`
+- **Template Config**: Edit the `.pkr.hcl` files for VM resources, boot settings, etc., and the `vars/*.pkrvars.hcl` files for per-variant values.
 
 ## Post-Build
 
@@ -75,7 +102,7 @@ Templates are available directly in XCP-ng/Xenserver for immediate use. No files
 
 ### Export as XVA Files
 
-To download templates as compressed XVA files, modify the `.pkr.hcl` files:
+To download created VM as compressed XVA files, modify the `.pkr.hcl` files:
 
 ```hcl
 output_directory     = "export"
@@ -91,5 +118,5 @@ Templates are exported to the `export/` directory as compressed XVA files. Impor
 Enable verbose output:
 
 ```bash
-PACKER_LOG=1 packer build debian13-uefi.pkr.hcl
+PACKER_LOG=1 packer build -debug -var-file=vars/debian13-uefi.pkrvars.hcl .   # from packer/distros/debian
 ```

@@ -62,7 +62,7 @@ sources:
       # silently pair a new checksum with the old URL. Binding the version in means a mismatch
       # cannot be expressed: either the entry is there, or this exits non-zero.
       #
-      # See debian13.yaml for why the `source` template reference is what orders these rather than
+      # See debian.yaml for why the `source` template reference is what orders these rather than
       # `dependson`, and for what a failed parent does.
       command: |
         set -eu

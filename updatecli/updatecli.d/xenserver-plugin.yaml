@@ -59,23 +59,11 @@ targets:
       # file simply never gets bumped, which is how the Alpine template ended up four minor versions
       # behind the other twelve.
       #
-      # A template is already waiting to do this: branch `rhel-airgapped` adds
-      # packer/distros/rhel/10/uefi-airgapped/rhel10-uefi.pkr.hcl. Add its path here when that
-      # merges, and add a line for every template added after it.
+      # Add a line here for every template added after this.
       files:
-        - "packer/distros/alma/10/uefi/alma10-uefi.pkr.hcl"
-        - "packer/distros/alma/10/uefi-lvm/alma10-uefi-lvm.pkr.hcl"
         - "packer/distros/alpine/23/alpine.pkr.hcl"
-        - "packer/distros/centos/10/uefi/centos10-uefi.pkr.hcl"
-        - "packer/distros/centos/10/uefi-lvm/centos10-uefi-lvm.pkr.hcl"
-        - "packer/distros/debian/12/uefi/debian12-uefi.pkr.hcl"
-        - "packer/distros/debian/12/uefi-lvm/debian12-uefi-lvm.pkr.hcl"
-        - "packer/distros/debian/13/uefi/debian13-uefi.pkr.hcl"
-        - "packer/distros/debian/13/uefi-lvm/debian13-uefi-lvm.pkr.hcl"
-        - "packer/distros/rhel/10/uefi/rhel10-uefi.pkr.hcl"
-        - "packer/distros/rhel/10/uefi-lvm/rhel10-uefi-lvm.pkr.hcl"
-        - "packer/distros/rocky/10/uefi/rocky10-uefi.pkr.hcl"
-        - "packer/distros/rocky/10/uefi-lvm/rocky10-uefi-lvm.pkr.hcl"
+        - "packer/distros/debian/debian.pkr.hcl"
+        - "packer/distros/rhel/rhel.pkr.hcl"
 
   makefile:
     name: "XENSERVER_VERSION default in the Makefile"
