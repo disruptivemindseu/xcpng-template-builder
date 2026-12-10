@@ -60,7 +60,7 @@ variable "vm_description" {
 
 variable "template_name" {
   type        = string
-  description = "Base name of the template, e.g. 'template-rhel10-uefi'. Set by the -var-file of the chosen variant."
+  description = "Base name of the template, e.g. 'template-rhel10-uefi'. Also passed to the installer as its hostname. Set by the -var-file of the chosen variant."
 }
 
 variable "os_label" {
@@ -70,7 +70,7 @@ variable "os_label" {
 
 variable "iso_name" {
   type        = string
-  description = "Name of the RHEL DVD ISO already present in the ISO SR, e.g. 'rhel-10.2-x86_64-dvd.iso'. Set by the -var-file of the chosen variant."
+  description = "Name of the DVD ISO already present in the ISO SR, e.g. 'rhel-10.2-x86_64-dvd.iso'. Set by the -var-file of the chosen variant."
 }
 
 variable "clone_template" {
@@ -99,7 +99,6 @@ variable "ssh_password" {
   type        = string
   description = "The password of the 'template' user. Must match the password set in the kickstart files. Deliberately not sensitive: the value is the word 'template', and Packer would redact every occurrence of it in the build log."
   default     = "template"
-  sensitive   = true
 }
 
 variable "disk_name" {
@@ -141,7 +140,7 @@ source "xenserver-iso" "template" {
 
   boot_command = [
     "c",
-    "linuxefi /images/pxeboot/vmlinuz inst.ks=${local.ks_url} ",
+    "linuxefi /images/pxeboot/vmlinuz inst.ks=${local.ks_url} hostname=${var.template_name} ",
     "<enter>",
     "initrdefi /images/pxeboot/initrd.img ",
     "<enter>",
