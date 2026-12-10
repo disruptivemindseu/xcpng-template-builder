@@ -58,10 +58,54 @@ variable "vm_description" {
   default     = null
 }
 
+variable "template_name" {
+  type        = string
+  description = "Base name of the template, e.g. 'template-rhel10-uefi'. Set by the -var-file of the chosen variant."
+}
+
+variable "os_label" {
+  type        = string
+  description = "Human readable OS and variant, e.g. 'RHEL 10 UEFI'. Used in the VM description. Set by the -var-file of the chosen variant."
+}
+
+variable "iso_name" {
+  type        = string
+  description = "Name of the RHEL DVD ISO already present in the ISO SR, e.g. 'rhel-10.2-x86_64-dvd.iso'. Set by the -var-file of the chosen variant."
+}
+
+variable "clone_template" {
+  type        = string
+  description = "Name of the XCP-ng template the VM is cloned from. Set by the -var-file of the chosen variant."
+}
+
+variable "ks_file" {
+  type        = string
+  description = "The kickstart file, relative to the http directory. Set by the -var-file of the chosen variant."
+}
+
+variable "airgapped" {
+  type        = bool
+  description = "When true the kickstart is attached as a CD (inst.ks=cdrom:) instead of being served over HTTP, so the VM needs no route back to the Packer host."
+  default     = false
+}
+
+variable "firmware" {
+  type        = string
+  description = "The VM firmware, 'uefi' or 'bios'."
+  default     = "uefi"
+}
+
+variable "ssh_password" {
+  type        = string
+  description = "The password of the 'template' user. Must match the password set in the kickstart files. Deliberately not sensitive: the value is the word 'template', and Packer would redact every occurrence of it in the build log."
+  default     = "template"
+  sensitive   = true
+}
+
 variable "disk_name" {
   type        = string
-  description = "The name of the disk to create for the VM. This will be pulled from the env var 'PKR_VAR_disk_name'"
-  default     = "template-rhel10-uefi_disk1"
+  description = "The name of the disk to create for the VM. Defaults to <template_name>_disk1. This will be pulled from the env var 'PKR_VAR_disk_name'"
+  default     = null
 }
 
 variable "vm_tags" {
@@ -73,29 +117,31 @@ variable "vm_tags" {
 locals {
   timestamp      = regex_replace(timestamp(), "[- TZ:]", "")
   buildtime      = formatdate("YYYY.MM.DD", timestamp())
-  vm_name        = coalesce(var.vm_name, "template-rhel10-uefi_${local.timestamp}")
-  vm_description = coalesce(var.vm_description, "[Template] RHEL 10 UEFI built on ${local.buildtime} by Packer")
+  vm_name        = coalesce(var.vm_name, "${var.template_name}_${local.timestamp}")
+  vm_description = coalesce(var.vm_description, "[Template] ${var.os_label} built on ${local.buildtime} by Packer")
+  disk_name      = coalesce(var.disk_name, "${var.template_name}_disk1")
+  ks_url         = var.airgapped ? "cdrom:/${var.ks_file}" : "http://{{.HTTPIP}}:{{.HTTPPort}}/${var.ks_file}"
 }
 
 source "xenserver-iso" "template" {
-  iso_name     = "rhel-10.2-x86_64-dvd.iso"
+  iso_name     = var.iso_name
 
   sr_iso_name    = var.sr_iso_name
   sr_name        = var.sr_name
   tools_iso_name = ""
-  
+
   remote_host     = var.remote_host
   remote_password = var.remote_password
   remote_username = var.remote_username
 
-  http_directory = "http"
+  http_directory = "${path.root}/http"
   ip_getter      = "tools"
 
   boot_wait = "15s"
 
   boot_command = [
     "c",
-    "linuxefi /images/pxeboot/vmlinuz inst.ks=http://{{.HTTPIP}}:{{.HTTPPort}}/ks.cfg ",
+    "linuxefi /images/pxeboot/vmlinuz inst.ks=${local.ks_url} ",
     "<enter>",
     "initrdefi /images/pxeboot/initrd.img ",
     "<enter>",
@@ -103,20 +149,22 @@ source "xenserver-iso" "template" {
     "<enter>"
   ]
 
-  clone_template  = "Red Hat Enterprise Linux 10"
+  cd_files        = var.airgapped ? ["${path.root}/http/${var.ks_file}"] : []
+
+  clone_template  = var.clone_template
   vm_name         = local.vm_name
   vm_description  = local.vm_description
   vcpus_max       = 2
   vcpus_atstartup = 2
   vm_memory       = 4096
   disk_size       = 32768
-  disk_name       = var.disk_name
+  disk_name       = local.disk_name
   network_names   = var.network_names
   vm_tags         = var.vm_tags
-  firmware        = "uefi"
+  firmware        = var.firmware
 
   ssh_username           = "template"
-  ssh_password           = "rhel10-uefi"
+  ssh_password           = var.ssh_password
   ssh_wait_timeout       = "60000s"
   ssh_handshake_attempts = 10000
 
