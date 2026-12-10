@@ -58,10 +58,47 @@ variable "vm_description" {
   default     = null
 }
 
+variable "template_name" {
+  type        = string
+  description = "Base name of the template, e.g. 'template-debian12-uefi'. Set by the -var-file of the chosen variant."
+}
+
+variable "os_label" {
+  type        = string
+  description = "Human readable OS and variant, e.g. 'Debian 12 UEFI'. Used in the VM description. Set by the -var-file of the chosen variant."
+}
+
+variable "preseed_file" {
+  type        = string
+  description = "The preseed file, relative to the http directory, served to the installer. Set by the -var-file of the chosen variant."
+}
+
+variable "iso_url" {
+  type        = string
+  description = "URL of the Debian netinst ISO. Set by the -var-file of the chosen variant."
+}
+
+variable "iso_checksum" {
+  type        = string
+  description = "SHA512 checksum of the ISO. Set by the -var-file of the chosen variant."
+}
+
+variable "clone_template" {
+  type        = string
+  description = "Name of the XCP-ng template the VM is cloned from. Set by the -var-file of the chosen variant."
+}
+
+variable "ssh_password" {
+  type        = string
+  description = "The password of the 'template' user. Must match the password set in the preseed files."
+  sensitive   = true
+  default     = "template"
+}
+
 variable "disk_name" {
   type        = string
-  description = "The name of the disk to create for the VM. This will be pulled from the env var 'PKR_VAR_disk_name'"
-  default     = "template-debian12-uefi_disk1"
+  description = "The name of the disk to create for the VM. Defaults to <template_name>_disk1. This will be pulled from the env var 'PKR_VAR_disk_name'"
+  default     = null
 }
 
 variable "vm_tags" {
@@ -73,13 +110,14 @@ variable "vm_tags" {
 locals {
   timestamp      = regex_replace(timestamp(), "[- TZ:]", "")
   buildtime      = formatdate("YYYY.MM.DD", timestamp())
-  vm_name        = coalesce(var.vm_name, "template-debian12-uefi_${local.timestamp}")
-  vm_description = coalesce(var.vm_description, "[Template] Debian 12 UEFI built on ${local.buildtime} by Packer")
+  vm_name        = coalesce(var.vm_name, "${var.template_name}_${local.timestamp}")
+  vm_description = coalesce(var.vm_description, "[Template] ${var.os_label} built on ${local.buildtime} by Packer")
+  disk_name      = coalesce(var.disk_name, "${var.template_name}_disk1")
 }
 
 source "xenserver-iso" "template" {
-  iso_checksum = "418540edffccff0254dc6c517ce45d1a9b5913107253cea39d6cdec0ff9c7ae47dcba985437991535b476523b12030aba0cc9c21db9e23b1cf2c998aaeea60e5"
-  iso_url      = "https://cdimage.debian.org/cdimage/archive/12.13.0/amd64/iso-cd/debian-12.13.0-amd64-netinst.iso"
+  iso_checksum = var.iso_checksum
+  iso_url      = var.iso_url
 
   sr_iso_name    = var.sr_iso_name
   sr_name        = var.sr_name
@@ -89,7 +127,7 @@ source "xenserver-iso" "template" {
   remote_password = var.remote_password
   remote_username = var.remote_username
 
-  http_directory = "http"
+  http_directory = "${path.root}/http"
   ip_getter      = "tools"
 
   boot_wait = "15s"
@@ -101,8 +139,8 @@ source "xenserver-iso" "template" {
     "theme=dark ",
     "auto=true ",
     "priority=critical ",
-    "url=http://{{.HTTPIP}}:{{.HTTPPort}}/preseed.cfg ",
-    "hostname=template-debian12-uefi ",
+    "url=http://{{.HTTPIP}}:{{.HTTPPort}}/${var.preseed_file} ",
+    "hostname=${var.template_name} ",
     "--- ",
     "quiet ",
     "<enter>",
@@ -111,20 +149,20 @@ source "xenserver-iso" "template" {
     "boot<enter>"
   ]
 
-  clone_template  = "Debian Bookworm 12"
+  clone_template  = var.clone_template
   vm_name         = local.vm_name
   vm_description  = local.vm_description
   vcpus_max       = 2
   vcpus_atstartup = 2
   vm_memory       = 4096
   disk_size       = 32768
-  disk_name       = var.disk_name
+  disk_name       = local.disk_name
   network_names   = var.network_names
   vm_tags         = var.vm_tags
   firmware        = "uefi"
 
   ssh_username           = "template"
-  ssh_password           = "debian12-uefi"
+  ssh_password           = var.ssh_password
   ssh_wait_timeout       = "60000s"
   ssh_handshake_attempts = 10000
 
