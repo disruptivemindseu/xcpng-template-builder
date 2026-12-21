@@ -1,7 +1,7 @@
 .PHONY: help update-xenserver-version clean-xenserver-plugin download-xenserver-plugin sync-xenserver-plugin
 
 # Variables
-XENSERVER_VERSION ?= 0.12.0
+XENSERVER_VERSION ?= 0.13.0
 XENSERVER_PLUGIN_SOURCE := github.com/vatesfr/xenserver
 XENSERVER_GITHUB_REPO := vatesfr/xenserver
 
